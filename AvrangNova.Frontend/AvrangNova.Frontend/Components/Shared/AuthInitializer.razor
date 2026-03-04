@@ -1,0 +1,11 @@
+@inject JwtAuthenticationStateProvider AuthProvider
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await AuthProvider.InitializeAsync();
+        }
+    }
+}

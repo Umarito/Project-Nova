@@ -1,0 +1,365 @@
+@page "/order"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Nova | Checkout</PageTitle>
+
+<section class="ae-order-checkout">
+    <div class="ae-checkout-hero-glow"></div>
+
+    <div class="ae-order-main">
+        <div>
+            <h1>Review Cart</h1>
+            <p class="ae-mini">ESTABLISHED CONNECTION: SESSION_ID_8829</p>
+        </div>
+
+        <div class="ae-order-items">
+            @foreach (var item in _items)
+            {
+                var qty = Qty(item);
+                <article class="ae-order-card tech-card">
+                    <div class="ae-order-visual">
+                        <img src="@Demo.ProductImage(item.Product?.Id ?? 0)" alt="@item.Product?.Name" />
+                    </div>
+
+                    <div class="ae-order-body">
+                        <div class="ae-title-row">
+                            <h3>@item.Product?.Name</h3>
+                            <span class="ae-mini">$@((item.Product?.Price ?? 0).ToString("0.##"))</span>
+                        </div>
+                        <p class="ae-muted">@Demo.ProductShortDescription(item.Product?.Description)</p>
+
+                        <div class="ae-qty-row">
+                            <div class="config-row">
+                                <button class="opt" @onclick="() => Decrease(item.Id)">-</button>
+                                <span class="opt active">@qty.ToString("00")</span>
+                                <button class="opt" @onclick="() => Increase(item.Id)">+</button>
+                            </div>
+                            <button class="ae-btn" @onclick="() => RemoveAsync(item.Id)">Remove</button>
+                        </div>
+                    </div>
+                </article>
+            }
+        </div>
+
+        <section class="ae-logistics">
+            <h4>Logistics Pipeline</h4>
+            <div class="ae-timeline">
+                <div class="node active"></div>
+                <div class="line"></div>
+                <div class="node"></div>
+                <div class="line"></div>
+                <div class="node"></div>
+            </div>
+            <div class="ae-log-row"><span>ESTIMATED ARRIVAL</span><b>@EtaRange()</b></div>
+            <div class="ae-log-row"><span>ORIGIN</span><b>@SelectedStoreAddress()</b></div>
+        </section>
+
+        <section class="ae-order-reviews">
+            <h3>Recent Customer Feedback</h3>
+            <div class="ae-list-grid">
+                @foreach (var review in _reviews.Take(4))
+                {
+                    <article class="ae-list-card">
+                        <h4>@ProductName(review.ProductId)</h4>
+                        <div class="ae-list-row"><span>Rating</span><span>@review.Rating/5</span></div>
+                        <p>@review.Comment</p>
+                    </article>
+                }
+            </div>
+        </section>
+    </div>
+
+    <aside class="ae-order-summary tech-card">
+        <h2>Order Summary</h2>
+
+        <div class="ae-form-grid">
+            <div class="ae-filter-field">
+                <label>Delivery Type</label>
+                <select class="ae-select" @bind="_deliveryType">
+                    <option value="Courier">Courier</option>
+                    <option value="Pickup">Pickup</option>
+                    <option value="Express">Express</option>
+                </select>
+            </div>
+
+            <div class="ae-filter-field">
+                <label>City</label>
+                <select class="ae-select" @bind="_cityId">
+                    @foreach (var city in _cities)
+                    {
+                        <option value="@city.Id">@city.Name</option>
+                    }
+                </select>
+            </div>
+
+            @if (_deliveryType == "Pickup")
+            {
+                <div class="ae-filter-field">
+                    <label>Store Location</label>
+                    <select class="ae-select" @bind="_storeLocationId">
+                        @foreach (var store in FilteredStores())
+                        {
+                            <option value="@store.Id">@store.Address</option>
+                        }
+                    </select>
+                </div>
+            }
+
+            <div class="ae-filter-field">
+                <label>Shipping Address</label>
+                <input class="ae-input" @bind="_deliveryAddress" placeholder="128 Infrastructure Blvd, Unit 4" />
+            </div>
+
+            <div class="ae-filter-field">
+                <label>Phone</label>
+                <input class="ae-input" @bind="_phone" placeholder="+998 90 000 00 00" />
+            </div>
+
+            <div class="ae-filter-field">
+                <label>Payment Type</label>
+                <select class="ae-select" @bind="_paymentType">
+                    <option value="Card">Card / Apple Pay</option>
+                    <option value="Cash">Cash on delivery</option>
+                    <option value="Installment">Installment</option>
+                </select>
+            </div>
+
+            @if (_paymentType == "Installment")
+            {
+                <div class="ae-filter-field">
+                    <label>Installment Plan</label>
+                    <select class="ae-select" @bind="_selectedInstallmentId">
+                        @foreach (var plan in _installments)
+                        {
+                            <option value="@plan.Id">@plan.MonthCount months (@plan.InterestRate%)</option>
+                        }
+                    </select>
+                </div>
+            }
+        </div>
+
+        <div class="ae-order-math">
+            <div class="sum-row"><span>SUBTOTAL</span><span>$@Subtotal().ToString("0.##")</span></div>
+            <div class="sum-row"><span>PLATFORM FEE</span><span>$@PlatformFee().ToString("0.##")</span></div>
+            <div class="sum-row"><span>DELIVERY</span><span>$@DeliveryFee().ToString("0.##")</span></div>
+            @if (_paymentType == "Installment")
+            {
+                <div class="sum-row"><span>INSTALLMENT INTEREST</span><span>$@InstallmentInterestAmount().ToString("0.##")</span></div>
+                <div class="sum-row"><span>MONTHLY PAYMENT</span><span>$@MonthlyPayment().ToString("0.##")</span></div>
+            }
+            <div class="sum-total"><span>TOTAL PAYABLE</span><strong>$@Total().ToString("0.##")</strong></div>
+        </div>
+
+        <button class="ae-btn primary wide" @onclick="ConfirmAsync">Confirm Order</button>
+    </aside>
+</section>
+
+@code {
+    [Inject] private ShoppingService Shopping { get; set; } = default!;
+    [Inject] private OrdersApiService OrdersApi { get; set; } = default!;
+    [Inject] private CitiesApiService CitiesApi { get; set; } = default!;
+    [Inject] private StoreLocationsApiService StoreLocationsApi { get; set; } = default!;
+    [Inject] private InstallmentsApiService InstallmentsApi { get; set; } = default!;
+    [Inject] private ReviewsApiService ReviewsApi { get; set; } = default!;
+    [Inject] private ProductsApiService ProductsApi { get; set; } = default!;
+    [Inject] private DemoContentService Demo { get; set; } = default!;
+    [Inject] private OrderDraftService DraftService { get; set; } = default!;
+    [Inject] private ToastService Toast { get; set; } = default!;
+
+    private List<CartItemGetDto> _items = [];
+    private readonly Dictionary<int, int> _qtyByItem = [];
+
+    private List<CityGetDto> _cities = [];
+    private List<StoreLocationGetDto> _stores = [];
+    private List<InstallmentGetDto> _installments = [];
+    private List<ReviewGetDto> _reviews = [];
+    private List<ProductGetDto> _products = [];
+
+    private string _deliveryType = "Courier";
+    private int _cityId;
+    private int _storeLocationId;
+    private string _paymentType = "Card";
+    private int _selectedInstallmentId;
+
+    private string _deliveryAddress = "";
+    private string _phone = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAllAsync();
+
+        foreach (var item in _items)
+        {
+            _qtyByItem[item.Id] = item.Quantity;
+        }
+
+        if (DraftService.Current is not null)
+        {
+            _deliveryAddress = _deliveryAddress.Length == 0 ? "Preferred delivery address" : _deliveryAddress;
+        }
+    }
+
+    private async Task LoadAllAsync()
+    {
+        try
+        {
+            var cart = await Shopping.GetCurrentCartAsync();
+            _items = cart?.Items ?? [];
+            if (_items.Count == 0)
+            {
+                _items = Demo.DemoCartItems();
+            }
+
+            var cities = await CitiesApi.GetAllAsync(new CityFilter(), new PagedQuery { Page = 1, PageSize = 100 });
+            _cities = cities.Items.Count > 0 ? cities.Items : Demo.DemoCities();
+
+            var stores = await StoreLocationsApi.GetAllAsync(new StoreLocationFilter(), new PagedQuery { Page = 1, PageSize = 100 });
+            _stores = stores.Items.Count > 0 ? stores.Items : Demo.DemoStoreLocations();
+
+            var installments = await InstallmentsApi.GetAllAsync(new InstallmentFilter(), new PagedQuery { Page = 1, PageSize = 100 });
+            _installments = installments.Items.Count > 0 ? installments.Items : Demo.DemoInstallments();
+
+            var reviews = await ReviewsApi.GetAllAsync(new ReviewFilter { IsApproved = true }, new PagedQuery { Page = 1, PageSize = 100 });
+            _reviews = reviews.Items.Count > 0 ? reviews.Items : Demo.DemoReviews();
+
+            var products = await ProductsApi.GetAllAsync(new ProductFilter { IsActive = true }, new PagedQuery { Page = 1, PageSize = 300 });
+            _products = products.Items.Count > 0 ? products.Items : Demo.DemoProducts();
+        }
+        catch
+        {
+            _items = Demo.DemoCartItems();
+            _cities = Demo.DemoCities();
+            _stores = Demo.DemoStoreLocations();
+            _installments = Demo.DemoInstallments();
+            _reviews = Demo.DemoReviews();
+            _products = Demo.DemoProducts();
+            Toast.ShowError("Backend unavailable. Demo checkout loaded.");
+        }
+
+        if (_cities.Count > 0)
+        {
+            _cityId = _cities[0].Id;
+        }
+
+        var firstStore = FilteredStores().FirstOrDefault();
+        if (firstStore is not null)
+        {
+            _storeLocationId = firstStore.Id;
+        }
+
+        if (_installments.Count > 0)
+        {
+            _selectedInstallmentId = _installments[0].Id;
+        }
+    }
+
+    private IEnumerable<StoreLocationGetDto> FilteredStores() => _stores.Where(s => s.CityId == _cityId);
+
+    private int Qty(CartItemGetDto item) => _qtyByItem.GetValueOrDefault(item.Id, item.Quantity);
+
+    private void Increase(int itemId) => _qtyByItem[itemId] = _qtyByItem.GetValueOrDefault(itemId, 1) + 1;
+
+    private void Decrease(int itemId)
+    {
+        var current = _qtyByItem.GetValueOrDefault(itemId, 1);
+        if (current > 1)
+        {
+            _qtyByItem[itemId] = current - 1;
+        }
+    }
+
+    private async Task RemoveAsync(int cartItemId)
+    {
+        try
+        {
+            await Shopping.RemoveCartItemAsync(cartItemId);
+            _items = _items.Where(x => x.Id != cartItemId).ToList();
+            _qtyByItem.Remove(cartItemId);
+            Toast.ShowSuccess("Item removed.");
+        }
+        catch
+        {
+            _items = _items.Where(x => x.Id != cartItemId).ToList();
+            _qtyByItem.Remove(cartItemId);
+        }
+    }
+
+    private decimal Subtotal() => _items.Sum(i => (i.Product?.Price ?? 0) * Qty(i));
+
+    private decimal PlatformFee() => Math.Round(Subtotal() * 0.012m, 2);
+
+    private decimal DeliveryFee() => _deliveryType switch
+    {
+        "Pickup" => 0,
+        "Express" => 24,
+        _ => 9
+    };
+
+    private InstallmentGetDto? SelectedInstallment() => _installments.FirstOrDefault(x => x.Id == _selectedInstallmentId);
+
+    private decimal InstallmentInterestAmount()
+    {
+        if (_paymentType != "Installment")
+            return 0;
+
+        var plan = SelectedInstallment();
+        if (plan is null)
+            return 0;
+
+        return Math.Round((Subtotal() + PlatformFee() + DeliveryFee()) * (plan.InterestRate / 100m), 2);
+    }
+
+    private decimal Total() => Subtotal() + PlatformFee() + DeliveryFee() + InstallmentInterestAmount();
+
+    private decimal MonthlyPayment()
+    {
+        var plan = SelectedInstallment();
+        if (plan is null || plan.MonthCount <= 0)
+            return 0;
+
+        return Math.Round(Total() / plan.MonthCount, 2);
+    }
+
+    private string ProductName(int productId) => _products.FirstOrDefault(p => p.Id == productId)?.Name ?? $"Product #{productId}";
+
+    private string SelectedStoreAddress()
+    {
+        var current = _stores.FirstOrDefault(s => s.Id == _storeLocationId && s.CityId == _cityId);
+        if (current is not null)
+            return current.Address;
+
+        return FilteredStores().FirstOrDefault()?.Address ?? "SFO_HUB_01";
+    }
+
+    private string EtaRange() => _deliveryType switch
+    {
+        "Express" => "TODAY - TOMORROW",
+        "Pickup" => "READY IN 4 HOURS",
+        _ => "OCT 14 - OCT 16"
+    };
+
+    private async Task ConfirmAsync()
+    {
+        if (_deliveryType == "Pickup")
+        {
+            _deliveryAddress = SelectedStoreAddress();
+        }
+
+        try
+        {
+            var orderResult = await OrdersApi.CreateAsync(new OrderInsertDto
+            {
+                UserId = "guest-user",
+                DeliveryAddress = _deliveryAddress,
+                Phone = _phone
+            });
+
+            DraftService.Clear();
+            Toast.ShowSuccess(string.Join("; ", orderResult.Description));
+        }
+        catch (ApiException ex)
+        {
+            Toast.ShowError(ex.Message);
+        }
+    }
+}

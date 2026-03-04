@@ -1,0 +1,35 @@
+.shell {
+    min-height: 100vh;
+}
+
+.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+}
+
+.brand {
+    color: #fff;
+    text-decoration: none;
+}
+
+.page-body {
+    width: min(1280px, calc(100% - 2rem));
+    margin: 0 auto;
+    padding: 5.8rem 0 2.2rem;
+}
+
+.error-box {
+    background: #07070a;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 16px;
+    padding: 1rem;
+    color: #fff;
+}
+
+@media (max-width: 780px) {
+    .page-body {
+        width: calc(100% - 1rem);
+        padding-top: 6.6rem;
+    }
+}

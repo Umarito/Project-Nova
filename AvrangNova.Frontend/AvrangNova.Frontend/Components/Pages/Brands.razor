@@ -1,0 +1,119 @@
+@page "/brands"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Nova | Brands</PageTitle>
+
+<section class="ae-shell">
+    <header class="ae-head">
+        <span class="ae-badge">Partner Network</span>
+        <h1>Brands & Categories</h1>
+        <p>Curated manufacturers and environmental product domains integrated into Nova infrastructure.</p>
+    </header>
+
+    <section class="ae-stats-grid">
+        <article class="ae-stat-card">
+            <small>Brands</small>
+            <strong>@_brands.Count</strong>
+        </article>
+        <article class="ae-stat-card">
+            <small>Categories</small>
+            <strong>@_categories.Count</strong>
+        </article>
+        <article class="ae-stat-card">
+            <small>Products</small>
+            <strong>@_products.Count</strong>
+        </article>
+        <article class="ae-stat-card">
+            <small>Reviews</small>
+            <strong>@_reviews.Count</strong>
+        </article>
+    </section>
+
+    <section class="ae-show-grid">
+        <article class="ae-panel">
+            <h3>Active Brands</h3>
+            <div class="ae-chip-grid">
+                @foreach (var brand in _brands)
+                {
+                    <span class="ae-chip">@brand.Name</span>
+                }
+            </div>
+        </article>
+
+        <article class="ae-panel">
+            <h3>Product Categories</h3>
+            <div class="ae-chip-grid">
+                @foreach (var category in _categories)
+                {
+                    <span class="ae-chip">@category.Name</span>
+                }
+            </div>
+        </article>
+    </section>
+
+    <section class="ae-panel">
+        <h3>Top Rated Products</h3>
+        <div class="ae-list-grid">
+            @foreach (var item in _topRated)
+            {
+                <article class="ae-list-card">
+                    <h4>@item.Product.Name</h4>
+                    <p>@(item.Product.Category?.Name ?? "Uncategorized")</p>
+                    <div class="ae-list-row">
+                        <span>$@item.Product.Price.ToString("0.##")</span>
+                        <span>@item.Rating.ToString("0.0")/5</span>
+                    </div>
+                </article>
+            }
+        </div>
+    </section>
+</section>
+
+@code {
+    [Inject] private BrandsApiService BrandsApi { get; set; } = default!;
+    [Inject] private CategoriesApiService CategoriesApi { get; set; } = default!;
+    [Inject] private ProductsApiService ProductsApi { get; set; } = default!;
+    [Inject] private ReviewsApiService ReviewsApi { get; set; } = default!;
+    [Inject] private DemoContentService Demo { get; set; } = default!;
+    [Inject] private ToastService Toast { get; set; } = default!;
+
+    private List<BrandGetDto> _brands = [];
+    private List<CategoryGetDto> _categories = [];
+    private List<ProductGetDto> _products = [];
+    private List<ReviewGetDto> _reviews = [];
+    private List<(ProductGetDto Product, double Rating)> _topRated = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var brands = await BrandsApi.GetAllAsync(new BrandFilter(), new PagedQuery { Page = 1, PageSize = 80 });
+            var categories = await CategoriesApi.GetAllAsync(new CategoryFilter(), new PagedQuery { Page = 1, PageSize = 80 });
+            var products = await ProductsApi.GetAllAsync(new ProductFilter { IsActive = true }, new PagedQuery { Page = 1, PageSize = 200 });
+            var reviews = await ReviewsApi.GetAllAsync(new ReviewFilter { IsApproved = true }, new PagedQuery { Page = 1, PageSize = 300 });
+
+            _brands = brands.Items.Count > 0 ? brands.Items : Demo.DemoBrands();
+            _categories = categories.Items.Count > 0 ? categories.Items : Demo.DemoCategories();
+            _products = products.Items.Count > 0 ? products.Items : Demo.DemoProducts();
+            _reviews = reviews.Items.Count > 0 ? reviews.Items : Demo.DemoReviews();
+        }
+        catch
+        {
+            _brands = Demo.DemoBrands();
+            _categories = Demo.DemoCategories();
+            _products = Demo.DemoProducts();
+            _reviews = Demo.DemoReviews();
+            Toast.ShowError("Backend is offline. Demo brand catalog loaded.");
+        }
+
+        var ratings = _reviews
+            .GroupBy(x => x.ProductId)
+            .ToDictionary(g => g.Key, g => g.Average(v => v.Rating));
+
+        _topRated = _products
+            .Select(product => (Product: product, Rating: ratings.GetValueOrDefault(product.Id, 4.5)))
+            .OrderByDescending(x => x.Rating)
+            .Take(6)
+            .ToList();
+    }
+}

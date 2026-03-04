@@ -1,0 +1,294 @@
+@page "/catalog"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Catalog</PageTitle>
+
+<section class="catalog-head">
+    <h1>Product Catalog</h1>
+
+    <div class="ae-catalog-filter">
+        <div class="ae-filter-field">
+            <label>Search</label>
+            <input class="ae-input" @bind="_search" placeholder="Search modules" />
+        </div>
+
+        <div class="ae-filter-field">
+            <label>Max Price</label>
+            <input class="ae-input" type="number" @bind="_maxPrice" min="0" placeholder="No limit" />
+        </div>
+
+        <div class="ae-filter-field">
+            <label>Brand</label>
+            <CustomSelect TItem="BrandGetDto" Items="_brands" GetId="@(b => b.Id)" GetText="@(b => b.Name)" Placeholder="All brands" Value="_selectedBrandId" ValueChanged="@(v => _selectedBrandId = v)" />
+        </div>
+
+        <div class="ae-filter-field">
+            <label>Sort</label>
+            <select class="ae-select" @bind="_sortOption">
+                <option value="newest">Newest</option>
+                <option value="priceAsc">Price: Low to high</option>
+                <option value="priceDesc">Price: High to low</option>
+                <option value="popular">Popularity</option>
+            </select>
+        </div>
+
+        <label class="ae-check-pill">
+            <input type="checkbox" class="ae-toggle-input" @bind="_onlyActive" />
+            <span class="ae-toggle-ui"></span>
+            <span>Active only</span>
+        </label>
+
+        <button class="ae-btn primary" @onclick="SearchAsync"><i class="fa-solid fa-filter"></i> Apply</button>
+    </div>
+</section>
+
+@if (_pagedResult is null)
+{
+    <p>Loading catalog...</p>
+}
+else
+{
+    <section class="product-grid">
+        @foreach (var item in _pagedResult.Items)
+        {
+            <ProductCard Product="item"
+                         ImageUrl="@DemoContent.ProductImage(item.Id)"
+                         ShortDescription="@DemoContent.ProductShortDescription(item.Description)"
+                         Category="@(item.Category?.Name ?? "Catalog")"
+                         ShowAdminButtons="_isAdmin"
+                         OnAddToCart="() => AddToCartAsync(item.Id)"
+                         OnAddToWishlist="() => AddToWishlistAsync(item.Id)"
+                         OnDelete="() => DeleteProductAsync(item.Id)" />
+        }
+    </section>
+
+    <section class="pager">
+        <button class="btn-secondary" disabled="@(_page <= 1)" @onclick="PrevPageAsync">Previous</button>
+        <span>Page @_pagedResult.Page / @_pagedResult.TotalPages | Total: @_pagedResult.TotalCount</span>
+        <button class="btn-secondary" disabled="@(_page >= _pagedResult.TotalPages)" @onclick="NextPageAsync">Next</button>
+    </section>
+}
+
+@code {
+    [Inject] private ProductsApiService ProductsApi { get; set; } = default!;
+    [Inject] private ReviewsApiService ReviewsApi { get; set; } = default!;
+    [Inject] private BrandsApiService BrandsApi { get; set; } = default!;
+    [Inject] private ShoppingService ShoppingService { get; set; } = default!;
+    [Inject] private DemoContentService DemoContent { get; set; } = default!;
+    [Inject] private AuthenticationStateProvider AuthStateProvider { get; set; } = default!;
+    [Inject] private ToastService Toast { get; set; } = default!;
+
+    private PagedResult<ProductGetDto>? _pagedResult;
+    private List<ProductGetDto> _allProducts = [];
+    private List<BrandGetDto> _brands = [];
+    private Dictionary<int, int> _popularity = [];
+
+    private string? _search;
+    private decimal? _maxPrice;
+    private bool _onlyActive = true;
+    private int _selectedBrandId;
+    private string _sortOption = "newest";
+
+    private int _page = 1;
+    private const int PageSize = 9;
+    private bool _isAdmin;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+            _isAdmin = auth.User.IsInRole("Admin");
+
+            await LoadBrandsAsync();
+            await LoadProductsAsync();
+        }
+        catch (Exception ex)
+        {
+            _brands = DemoContent.DemoBrands();
+            _allProducts = DemoContent.DemoProducts();
+            ApplyClientSide();
+            Toast.ShowError($"Unexpected error: {ex.Message}");
+        }
+    }
+
+    private async Task LoadBrandsAsync()
+    {
+        try
+        {
+            var brandsResult = await BrandsApi.GetAllAsync(new BrandFilter(), new PagedQuery { Page = 1, PageSize = 200 });
+            var apiBrands = brandsResult.Items ?? [];
+            var demoBrands = DemoContent.DemoBrands();
+
+            _brands = apiBrands
+                .Concat(demoBrands)
+                .GroupBy(b => b.Name.Trim().ToLowerInvariant())
+                .Select(g => g.First())
+                .OrderBy(b => b.Name)
+                .ToList();
+        }
+        catch
+        {
+            _brands = DemoContent.DemoBrands();
+        }
+    }
+
+    private async Task LoadProductsAsync()
+    {
+        try
+        {
+            var productResult = await ProductsApi.GetAllAsync(
+                new ProductFilter
+                {
+                    Name = null,
+                    Price = 0,
+                    IsActive = _onlyActive ? true : null
+                },
+                new PagedQuery { Page = 1, PageSize = 200, SortBy = "Id", SortDir = "desc" });
+
+            _allProducts = productResult.Items.Count > 0 ? productResult.Items : DemoContent.DemoProducts();
+
+            if (_sortOption == "popular")
+            {
+                var reviews = await ReviewsApi.GetAllAsync(new ReviewFilter { IsApproved = true }, new PagedQuery { Page = 1, PageSize = 300 });
+                _popularity = reviews.Items
+                    .GroupBy(r => r.ProductId)
+                    .ToDictionary(g => g.Key, g => g.Count());
+            }
+            else
+            {
+                _popularity.Clear();
+            }
+
+            ApplyClientSide();
+        }
+        catch
+        {
+            _allProducts = DemoContent.DemoProducts();
+            _popularity.Clear();
+            ApplyClientSide();
+            Toast.ShowError("Backend offline. Demo catalog loaded.");
+        }
+    }
+
+    private void ApplyClientSide()
+    {
+        IEnumerable<ProductGetDto> query = _allProducts;
+
+        if (!string.IsNullOrWhiteSpace(_search))
+        {
+            query = query.Where(p => p.Name.Contains(_search, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (_maxPrice is > 0)
+        {
+            query = query.Where(p => p.Price <= _maxPrice.Value);
+        }
+
+        if (_selectedBrandId > 0)
+        {
+            var brand = _brands.FirstOrDefault(b => b.Id == _selectedBrandId);
+            var apiIds = brand?.Products?.Select(p => p.Id) ?? [];
+            var demoIds = DemoContent.GetProductIdsForBrand(_selectedBrandId);
+            var productIds = apiIds.Concat(demoIds).ToHashSet();
+
+            if (productIds.Count > 0)
+            {
+                query = query.Where(p => productIds.Contains(p.Id));
+            }
+        }
+
+        query = _sortOption switch
+        {
+            "priceAsc" => query.OrderBy(p => p.Price),
+            "priceDesc" => query.OrderByDescending(p => p.Price),
+            "popular" => query.OrderByDescending(p => _popularity.GetValueOrDefault(p.Id, 0)).ThenByDescending(p => p.Id),
+            _ => query.OrderByDescending(p => p.Id)
+        };
+
+        var filtered = query.ToList();
+        var totalCount = filtered.Count;
+        var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)PageSize));
+        _page = Math.Clamp(_page, 1, totalPages);
+
+        _pagedResult = new PagedResult<ProductGetDto>
+        {
+            Items = filtered.Skip((_page - 1) * PageSize).Take(PageSize).ToList(),
+            Page = _page,
+            PageSize = PageSize,
+            TotalCount = totalCount,
+            TotalPages = totalPages
+        };
+    }
+
+    private async Task SearchAsync()
+    {
+        _page = 1;
+        await LoadProductsAsync();
+    }
+
+    private Task PrevPageAsync()
+    {
+        _page--;
+        ApplyClientSide();
+        return Task.CompletedTask;
+    }
+
+    private Task NextPageAsync()
+    {
+        _page++;
+        ApplyClientSide();
+        return Task.CompletedTask;
+    }
+
+    private async Task AddToCartAsync(int productId)
+    {
+        try
+        {
+            await ShoppingService.AddToCartAsync(productId);
+            Toast.ShowSuccess("Added to cart");
+        }
+        catch (InvalidOperationException)
+        {
+            Toast.ShowError("Cart is temporarily in guest mode. Please retry.");
+        }
+        catch (ApiException ex)
+        {
+            Toast.ShowError(ex.Message);
+        }
+    }
+
+    private async Task AddToWishlistAsync(int productId)
+    {
+        try
+        {
+            await ShoppingService.AddToWishlistAsync(productId);
+            Toast.ShowSuccess("Added to wishlist");
+        }
+        catch (InvalidOperationException)
+        {
+            Toast.ShowError("Wishlist is temporarily in guest mode. Please retry.");
+        }
+        catch (ApiException ex)
+        {
+            Toast.ShowError(ex.Message);
+        }
+    }
+
+    private async Task DeleteProductAsync(int id)
+    {
+        if (!_isAdmin)
+            return;
+
+        try
+        {
+            var result = await ProductsApi.DeleteAsync(id);
+            Toast.ShowSuccess(string.Join("; ", result.Description));
+            await LoadProductsAsync();
+        }
+        catch (ApiException ex)
+        {
+            Toast.ShowError(ex.Message);
+        }
+    }
+}

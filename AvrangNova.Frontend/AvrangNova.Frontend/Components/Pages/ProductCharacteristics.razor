@@ -1,0 +1,183 @@
+@page "/catalog/{ProductId:int}/characteristics"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Nova | Product Characteristics</PageTitle>
+
+@if (_product is null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <section class="ae-char-page">
+        <section class="ae-char-hero">
+            <div class="ae-char-copy">
+                <span class="ae-badge">SERIES 4 // UNIT @ProductId</span>
+                <h1>@_product.Name <span>Detail</span></h1>
+                <p>@Demo.ProductLongDescription(_product.Description)</p>
+
+                <div class="ae-kpis">
+                    <div><small>Endurance</small><strong>12h Flight</strong></div>
+                    <div><small>Precision</small><strong>+/-2mm Lidar</strong></div>
+                    <div><small>Acoustics</small><strong>14dB Silent</strong></div>
+                </div>
+
+                <div class="row-actions">
+                    <button class="ae-btn primary" @onclick="AddToCartAsync">Configure now</button>
+                    <a class="ae-btn" href="#configure">Watch specs</a>
+                </div>
+            </div>
+
+            <div class="ae-char-visual">
+                <img src="@Demo.ProductImage(_product.Id)" alt="@_product.Name" />
+            </div>
+        </section>
+
+        <section class="ae-architecture">
+            <h2 class="ae-tech-title">Technical Architecture</h2>
+            <div class="ae-spec-grid">
+                @foreach (var spec in _specs)
+                {
+                    <article>
+                        <h4>@spec.Attribute.Name</h4>
+                        <p>@spec.Value</p>
+                    </article>
+                }
+            </div>
+        </section>
+
+        <section class="ae-ecosystem">
+            <h3>Ecosystem Synergy</h3>
+            <div class="ae-eco-grid">
+                @foreach (var item in _ecosystem)
+                {
+                    <article class="ae-card">
+                        <span class="ae-mini">@item.Tag</span>
+                        <h4>@item.Title</h4>
+                        <p>@item.Text</p>
+                    </article>
+                }
+            </div>
+        </section>
+
+        <section class="ae-config" id="configure">
+            <div class="ae-config-col">
+                <h3>Configure Unit</h3>
+
+                <div class="ae-config-group">
+                    <label>Exterior Finish</label>
+                    <div class="config-row">
+                        @foreach (var finish in _finishes)
+                        {
+                            <button class="opt @(_selectedFinish == finish ? "active" : string.Empty)" @onclick="() => _selectedFinish = finish">@finish</button>
+                        }
+                    </div>
+                </div>
+
+                <div class="ae-config-group">
+                    <label>Processing Core</label>
+                    <div class="config-stack">
+                        @foreach (var core in _cores)
+                        {
+                            <button class="opt config-block @(_selectedCore == core.Name ? "active" : string.Empty)" @onclick="() => SelectCore(core.Name)">
+                                <span>@core.Name</span>
+                                <span>@core.PriceText</span>
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="ae-config-summary">
+                <div class="sum-row"><span>Unit Total</span><strong>$@ConfiguredTotal().ToString("0.##")</strong></div>
+                <div class="sum-row"><span>Est. Delivery</span><strong class="ok">2-3 Weeks</strong></div>
+                <button class="ae-btn primary wide" @onclick="AddToCartAsync">Add to Cart</button>
+            </div>
+        </section>
+    </section>
+}
+
+@code {
+    [Parameter] public int ProductId { get; set; }
+
+    [Inject] private ProductsApiService ProductsApi { get; set; } = default!;
+    [Inject] private ProductAttributesApiService ProductAttributesApi { get; set; } = default!;
+    [Inject] private DemoContentService Demo { get; set; } = default!;
+    [Inject] private ShoppingService Shopping { get; set; } = default!;
+    [Inject] private ToastService Toast { get; set; } = default!;
+
+    private ProductGetDto? _product;
+    private List<ProductAttributeGetDto> _specs = [];
+
+    private readonly (string Tag, string Title, string Text)[] _ecosystem =
+    [
+        ("CORE V2", "Unified Control", "Centralized mission planning and data storage via local core server."),
+        ("ACTIVE LINK", "Atmosphere", "Direct communication with filtration hubs to target localized pollutants."),
+        ("SONIC FIELD", "Silent Handoff", "Dynamic sound cancellation synchronization for near-silent operation."),
+        ("VISION PRO", "Remote Pilot", "Low-latency streaming for manual inspection and diagnostics.")
+    ];
+
+    private readonly string[] _finishes = ["Obsidian", "Titanium", "Slate"];
+    private readonly (string Name, decimal Price, string PriceText)[] _cores =
+    [
+        ("A1 Standard", 0m, "Included"),
+        ("A1 Pro (120 TOPS)", 149m, "+$149")
+    ];
+
+    private string _selectedFinish = "Obsidian";
+    private string _selectedCore = "A1 Standard";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            var productResponse = await ProductsApi.GetByIdAsync(ProductId);
+            _product = productResponse.Data;
+
+            var attrs = await ProductAttributesApi.GetAllAsync(new ProductAttributeFilter(), new PagedQuery { Page = 1, PageSize = 250 });
+            _specs = attrs.Items.Where(x => x.ProductId == ProductId).ToList();
+
+            if (_specs.Count == 0)
+            {
+                _specs = Demo.DemoAttributes(ProductId);
+            }
+        }
+        catch
+        {
+            _product = Demo.DemoProducts().FirstOrDefault(x => x.Id == ProductId) ?? Demo.DemoProducts().First();
+            _specs = Demo.DemoAttributes(ProductId);
+            Toast.ShowError("Backend unavailable. Demo characteristics loaded.");
+        }
+    }
+
+    private void SelectCore(string core) => _selectedCore = core;
+
+    private decimal ConfiguredTotal()
+    {
+        if (_product is null)
+            return 0;
+
+        var corePrice = _cores.First(c => c.Name == _selectedCore).Price;
+        return _product.Price + corePrice;
+    }
+
+    private async Task AddToCartAsync()
+    {
+        if (_product is null)
+            return;
+
+        try
+        {
+            await Shopping.AddToCartAsync(_product.Id);
+            Toast.ShowSuccess("Added to cart");
+        }
+        catch (InvalidOperationException)
+        {
+            Toast.ShowError("Cart is temporarily in guest mode. Please retry.");
+        }
+        catch (ApiException ex)
+        {
+            Toast.ShowError(ex.Message);
+        }
+    }
+}

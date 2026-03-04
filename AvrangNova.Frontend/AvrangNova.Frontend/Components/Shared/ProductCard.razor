@@ -1,0 +1,44 @@
+﻿<article class="product-card">
+    <div class="product-cover-wrap">
+        <img class="product-cover" src="@ImageUrl" alt="@Product.Name" loading="lazy" />
+        <span class="product-category">@Category</span>
+    </div>
+
+    <h3>@Product.Name</h3>
+    <p>@ShortDescription</p>
+    <div class="product-meta">
+        <span class="meta-pill"><i class="fa-solid fa-box"></i> Stock: @Product.StockQuantity</span>
+        <span class="meta-pill"><i class="fa-solid fa-tag"></i> @Category</span>
+    </div>
+    <p class="price">$@Product.Price.ToString("0.##")</p>
+
+    <div class="row-actions">
+        <a class="btn-secondary" href="/catalog/@Product.Id"><span class="icon-badge"><i class="fa-solid fa-arrow-up-right-from-square"></i></span> Details</a>
+        <a class="btn-secondary" href="/catalog/@Product.Id/characteristics"><span class="icon-badge"><i class="fa-solid fa-microchip"></i></span> Specs</a>
+
+        @if (ShowUserButtons)
+        {
+            <button class="btn-secondary icon-btn" @onclick="OnAddToCart"><span class="icon-badge"><i class="fa-solid fa-cart-plus"></i></span></button>
+            <button class="btn-secondary icon-btn" @onclick="OnAddToWishlist"><span class="icon-badge"><i class="fa-regular fa-heart"></i></span></button>
+        }
+
+        @if (ShowAdminButtons)
+        {
+            <button class="btn-secondary icon-btn" @onclick="OnDelete"><span class="icon-badge"><i class="fa-solid fa-trash"></i></span></button>
+        }
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public ProductGetDto Product { get; set; } = default!;
+    [Parameter, EditorRequired] public string ImageUrl { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string ShortDescription { get; set; } = string.Empty;
+    [Parameter] public string Category { get; set; } = "Catalog";
+
+    [Parameter] public bool ShowUserButtons { get; set; } = true;
+    [Parameter] public bool ShowAdminButtons { get; set; }
+
+    [Parameter] public EventCallback OnAddToCart { get; set; }
+    [Parameter] public EventCallback OnAddToWishlist { get; set; }
+    [Parameter] public EventCallback OnDelete { get; set; }
+}

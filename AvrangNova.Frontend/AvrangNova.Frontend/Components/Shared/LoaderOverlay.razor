@@ -1,0 +1,21 @@
+@inject LoadingStateService LoadingState
+@implements IDisposable
+
+@if (LoadingState.IsLoading)
+{
+    <div class="global-loader">
+        <div class="spinner"></div>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        LoadingState.OnChanged += StateHasChanged;
+    }
+
+    public void Dispose()
+    {
+        LoadingState.OnChanged -= StateHasChanged;
+    }
+}

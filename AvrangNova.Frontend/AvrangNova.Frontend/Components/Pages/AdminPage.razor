@@ -1,0 +1,116 @@
+
+@page "/admin"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Admin</PageTitle>
+<h1>Admin Control Panel</h1>
+
+<section class="card">
+    <button class="btn-primary" @onclick="CheckCoverageAsync">API coverage</button>
+    @if (_coverage.Count > 0)
+    {
+        <table class="data-table mt-1">
+            <thead><tr><th>Entity</th><th>Status</th></tr></thead>
+            <tbody>
+            @foreach (var x in _coverage)
+            {
+                <tr><td>@x.Key</td><td>@x.Value</td></tr>
+            }
+            </tbody>
+        </table>
+    }
+</section>
+
+<section class="grid-two mt-1">
+    <article class="card">
+        <h3>Products</h3>
+        <InputText @bind-Value="_p.Name" placeholder="Name" />
+        <InputText @bind-Value="_p.Description" placeholder="Description" />
+        <InputNumber @bind-Value="_p.Price" />
+        <InputNumber @bind-Value="_p.StockQuantity" />
+        <InputNumber @bind-Value="_p.CategoryId" />
+        <div class="row-actions mt-1">
+            <button class="btn-primary" @onclick="CreateProductAsync">Create</button>
+            <InputNumber @bind-Value="_pid" />
+            <button class="btn-secondary" @onclick="UpdateProductAsync">Edit</button>
+            <button class="btn-secondary" @onclick="DeleteProductAsync">Delete</button>
+        </div>
+    </article>
+    <article class="card">
+        <h3>Brands</h3>
+        <InputText @bind-Value="_b.Name" placeholder="Name" />
+        <InputText @bind-Value="_b.Slug" placeholder="Slug" />
+        <InputText @bind-Value="_b.LogoUrl" placeholder="Logo URL" />
+        <div class="row-actions mt-1">
+            <button class="btn-primary" @onclick="CreateBrandAsync">Create</button>
+            <InputNumber @bind-Value="_bid" />
+            <button class="btn-secondary" @onclick="UpdateBrandAsync">Edit</button>
+            <button class="btn-secondary" @onclick="DeleteBrandAsync">Delete</button>
+        </div>
+    </article>
+</section>
+
+<section class="card mt-1">
+    <h3>Categories</h3>
+    <InputText @bind-Value="_c.Name" placeholder="Name" />
+    <InputText @bind-Value="_c.Slug" placeholder="Slug" />
+    <InputText @bind-Value="_c.Description" placeholder="Description" />
+    <div class="row-actions mt-1">
+        <button class="btn-primary" @onclick="CreateCategoryAsync">Create</button>
+        <InputNumber @bind-Value="_cid" />
+        <button class="btn-secondary" @onclick="UpdateCategoryAsync">Edit</button>
+        <button class="btn-secondary" @onclick="DeleteCategoryAsync">Delete</button>
+        <button class="btn-secondary" @onclick="SendAdminTestEmailAsync">Send test email</button>
+    </div>
+</section>
+
+@code {
+    [Inject] private ApiCoverageService CoverageService { get; set; } = default!;
+    [Inject] private ProductsApiService ProductsApi { get; set; } = default!;
+    [Inject] private BrandsApiService BrandsApi { get; set; } = default!;
+    [Inject] private CategoriesApiService CategoriesApi { get; set; } = default!;
+    [Inject] private MailTestingApiService MailApi { get; set; } = default!;
+    [Inject] private ToastService Toast { get; set; } = default!;
+
+    private Dictionary<string, string> _coverage = [];
+    private ProductInsertDto _p = new() { Name = "Sample", Description = "Sample", Price = 100, StockQuantity = 10, CategoryId = 1 };
+    private BrandInsertDto _b = new() { Name = "Brand", Slug = "brand", LogoUrl = "https://picsum.photos/seed/brand/160/90" };
+    private CategoryInsertDto _c = new() { Name = "Category", Slug = "category", Description = "Category description" };
+    private int _pid = 1;
+    private int _bid = 1;
+    private int _cid = 1;
+
+    private async Task CheckCoverageAsync() => _coverage = await CoverageService.PingAllAsync();
+
+    private async Task CreateProductAsync() => await Run(async () => await ProductsApi.CreateAsync(_p));
+    private async Task UpdateProductAsync() => await Run(async () => await ProductsApi.UpdateAsync(_pid, new ProductUpdateDto { Id = _pid, Name = _p.Name, Description = _p.Description, Price = _p.Price, StockQuantity = _p.StockQuantity, CategoryId = _p.CategoryId }));
+    private async Task DeleteProductAsync() => await Run(async () => await ProductsApi.DeleteAsync(_pid));
+
+    private async Task CreateBrandAsync() => await Run(async () => await BrandsApi.CreateAsync(_b));
+    private async Task UpdateBrandAsync() => await Run(async () => await BrandsApi.UpdateAsync(_bid, new BrandUpdateDto { Id = _bid, Name = _b.Name, Slug = _b.Slug, LogoUrl = _b.LogoUrl }));
+    private async Task DeleteBrandAsync() => await Run(async () => await BrandsApi.DeleteAsync(_bid));
+
+    private async Task CreateCategoryAsync() => await Run(async () => await CategoriesApi.CreateAsync(_c));
+    private async Task UpdateCategoryAsync() => await Run(async () => await CategoriesApi.UpdateAsync(_cid, new CategoryUpdateDto { Id = _cid, Name = _c.Name, Slug = _c.Slug, Description = _c.Description }));
+    private async Task DeleteCategoryAsync() => await Run(async () => await CategoriesApi.DeleteAsync(_cid));
+
+    private async Task SendAdminTestEmailAsync()
+    {
+        try
+        {
+            await MailApi.SendTestEmailAsync();
+            Toast.ShowSuccess("Test email request sent");
+        }
+        catch (ApiException ex) { Toast.ShowError(ex.Message); }
+    }
+
+    private async Task Run(Func<Task<Response<string>>> action)
+    {
+        try
+        {
+            var res = await action();
+            Toast.ShowSuccess(string.Join("; ", res.Description));
+        }
+        catch (ApiException ex) { Toast.ShowError(ex.Message); }
+    }
+}

@@ -1,0 +1,256 @@
+@page "/profile"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Nova | Profile</PageTitle>
+
+@if (_loading)
+{
+    <p>Loading profile...</p>
+}
+else
+{
+    <section class="ae-profile-dashboard">
+        <aside class="ae-profile-col">
+            <article class="ae-profile-card">
+                <div class="ae-avatar">
+                    <img src="@_avatarUrl" alt="User avatar" />
+                    <span class="ae-status-dot"></span>
+                </div>
+                <h1>@_displayName</h1>
+                <p>@_displayHandle</p>
+                <span class="ae-tier-chip">@_statusName</span>
+            </article>
+
+            <nav class="ae-profile-nav">
+                <a class="active" href="/profile">Dashboard</a>
+                <a href="/order">Orders</a>
+                <a href="/wishlist">Wishlist</a>
+                <a href="/cart">Cart</a>
+                <a href="/catalog">Catalog</a>
+            </nav>
+        </aside>
+
+        <main class="ae-profile-main">
+            <article class="ae-status-banner">
+                <div>
+                    <span class="ae-status-pill">@_statusName STATUS</span>
+                    <h2>Loyalty Status</h2>
+                    <p>@StatusMessage()</p>
+                </div>
+                <div class="ae-points-box">
+                    <strong>@_loyaltyPoints</strong>
+                    <span>PTS</span>
+                </div>
+                <div class="ae-progress">
+                    <span style="width:@_progressPercent%"></span>
+                </div>
+            </article>
+
+            <section>
+                <h3 class="ae-section-title">Connected Devices <small>3 ACTIVE</small></h3>
+                <div class="ae-device-grid">
+                    <article class="ae-device-card active">
+                        <div class="ae-device-head"><span>Smart Hub X1</span><i>ON</i></div>
+                        <p>Online · Optimized</p>
+                    </article>
+                    <article class="ae-device-card active">
+                        <div class="ae-device-head"><span>Climate Control</span><i>ON</i></div>
+                        <p>22C · Auto</p>
+                    </article>
+                    <article class="ae-device-card">
+                        <div class="ae-device-head"><span>Security Cam</span><i>OFF</i></div>
+                        <p>Standby</p>
+                    </article>
+                    <article class="ae-device-card">
+                        <div class="ae-device-head"><span>Door Sensor</span><i>OFF</i></div>
+                        <p>Armed</p>
+                    </article>
+                </div>
+            </section>
+
+            <article class="ae-orders-card">
+                <h3 class="ae-section-title">Recent Orders</h3>
+                @if (_orders.Count == 0)
+                {
+                    <p class="ae-muted">No orders yet.</p>
+                }
+                else
+                {
+                    @foreach (var order in _orders.Take(5))
+                    {
+                        <div class="ae-order-row">
+                            <div>
+                                <strong>Order #@order.Id</strong>
+                                <p>@order.DeliveryAddress</p>
+                            </div>
+                            <div class="ae-order-meta">
+                                <span>$@order.TotalAmount.ToString("0.##")</span>
+                                <b class="@OrderStatusClass(order.Status)">@order.Status</b>
+                            </div>
+                        </div>
+                    }
+                }
+            </article>
+        </main>
+
+        <aside class="ae-profile-side">
+            <article class="ae-side-card alert">
+                <h4>Status Overview</h4>
+                <p>Orders: @_purchaseCount</p>
+                <p>Loyalty points: @_loyaltyPoints</p>
+                <p>Current level: @_statusName</p>
+            </article>
+
+            <article class="ae-side-card">
+                <h4>Saved Items</h4>
+                @if (_wishlist.Count == 0)
+                {
+                    <p class="ae-muted">Wishlist is empty.</p>
+                }
+                else
+                {
+                    @foreach (var item in _wishlist.Take(3))
+                    {
+                        <div class="ae-save-row">
+                            <div>
+                                <strong>@(item.Product?.Name ?? $"Product #{item.ProductId}")</strong>
+                                <p>$@(item.Product?.Price.ToString("0.##") ?? "0.00")</p>
+                            </div>
+                            <a class="ae-btn" href="/catalog/@item.ProductId">View</a>
+                        </div>
+                    }
+                }
+            </article>
+
+            <article class="ae-side-card">
+                <h4>Account Security</h4>
+                <p class="ae-mini">2FA remains enabled for this device.</p>
+                <span class="ae-protected-dot">PROTECTED</span>
+            </article>
+        </aside>
+    </section>
+}
+
+@code {
+    [Inject] private OrdersApiService OrdersApi { get; set; } = default!;
+    [Inject] private ShoppingService ShoppingService { get; set; } = default!;
+    [Inject] private DemoContentService Demo { get; set; } = default!;
+    [Inject] private ToastService Toast { get; set; } = default!;
+
+    private readonly (string Name, int MinPurchases, int MinPoints)[] _tiers =
+    [
+        ("Basic Member", 0, 0),
+        ("Silver Member", 3, 1000),
+        ("Gold Member", 6, 3000),
+        ("Elite Member", 10, 6000)
+    ];
+
+    private readonly string _avatarUrl = "https://picsum.photos/seed/nova-profile/180/180";
+
+    private bool _loading = true;
+    private string _displayName = "Nova Customer";
+    private string _displayHandle = "member@nova.shop";
+    private string _statusName = "Basic Member";
+    private int _purchaseCount;
+    private int _loyaltyPoints;
+    private int _progressPercent;
+
+    private List<OrderGetDto> _orders = [];
+    private List<WishlistGetDto> _wishlist = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var orders = await OrdersApi.GetAllAsync(new OrderFilter(), new PagedQuery { Page = 1, PageSize = 120, SortBy = "Id", SortDir = "desc" });
+            _orders = orders.Items.Count > 0 ? orders.Items : DemoOrders();
+        }
+        catch
+        {
+            _orders = DemoOrders();
+            Toast.ShowError("Orders are unavailable. Demo profile data loaded.");
+        }
+
+        try
+        {
+            var wishlist = await ShoppingService.GetWishlistAsync();
+            _wishlist = wishlist.Data ?? Demo.DemoWishlistItems();
+        }
+        catch
+        {
+            _wishlist = Demo.DemoWishlistItems();
+        }
+
+        _purchaseCount = _orders.Count;
+        _loyaltyPoints = (int)Math.Round(_orders.Sum(x => x.TotalAmount) * 2m);
+
+        ApplyStatusTier();
+    }
+
+    private void ApplyStatusTier()
+    {
+        var currentIndex = 0;
+        for (var i = 0; i < _tiers.Length; i++)
+        {
+            var tier = _tiers[i];
+            if (_purchaseCount >= tier.MinPurchases && _loyaltyPoints >= tier.MinPoints)
+            {
+                currentIndex = i;
+            }
+        }
+
+        _statusName = _tiers[currentIndex].Name;
+
+        if (currentIndex >= _tiers.Length - 1)
+        {
+            _progressPercent = 100;
+            return;
+        }
+
+        var currentTierPoints = _tiers[currentIndex].MinPoints;
+        var nextTierPoints = _tiers[currentIndex + 1].MinPoints;
+        var span = Math.Max(1, nextTierPoints - currentTierPoints);
+        var moved = Math.Clamp(_loyaltyPoints - currentTierPoints, 0, span);
+        _progressPercent = (int)Math.Round((decimal)moved / span * 100m);
+    }
+
+    private string StatusMessage()
+    {
+        var nextTier = _tiers.FirstOrDefault(t => t.MinPoints > _loyaltyPoints || t.MinPurchases > _purchaseCount);
+        if (string.IsNullOrWhiteSpace(nextTier.Name))
+        {
+            return "Top tier unlocked. You have full loyalty benefits.";
+        }
+
+        var pointsLeft = Math.Max(0, nextTier.MinPoints - _loyaltyPoints);
+        var purchasesLeft = Math.Max(0, nextTier.MinPurchases - _purchaseCount);
+        return $"You are {pointsLeft} points and {purchasesLeft} purchases away from {nextTier.Name}.";
+    }
+
+    private static string OrderStatusClass(string? status)
+    {
+        if (string.IsNullOrWhiteSpace(status))
+            return "ae-order-status processing";
+
+        return status.Contains("deliver", StringComparison.OrdinalIgnoreCase) ||
+               status.Contains("ship", StringComparison.OrdinalIgnoreCase)
+            ? "ae-order-status delivered"
+            : "ae-order-status processing";
+    }
+
+    private static List<OrderGetDto> DemoOrders()
+    {
+        return
+        [
+            new() { Id = 9201, TotalAmount = 1240m, Status = "Delivered", DeliveryAddress = "Tashkent, Yunusabad 12", Phone = "+998 90 000 00 00" },
+            new() { Id = 9198, TotalAmount = 690m, Status = "Processing", DeliveryAddress = "Samarkand, Registan Avenue 5", Phone = "+998 90 000 00 00" },
+            new() { Id = 9192, TotalAmount = 2100m, Status = "Delivered", DeliveryAddress = "Bukhara, Old City Ring 8", Phone = "+998 90 000 00 00" }
+        ];
+    }
+}

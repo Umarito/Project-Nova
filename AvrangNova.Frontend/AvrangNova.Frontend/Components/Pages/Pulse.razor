@@ -1,0 +1,109 @@
+@page "/pulse"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Nova | Cart</PageTitle>
+
+<section class="ae-shell">
+    <header class="ae-head">
+        <span class="ae-badge">Operations Feed</span>
+        <h1>Store Cart Overview</h1>
+        <p>Live-like operational snapshot for wishlist, cart activity, product attributes, and customer sentiment.</p>
+    </header>
+
+    <section class="ae-show-grid three">
+        <article class="ae-panel">
+            <h3>Wishlist Items</h3>
+            @foreach (var wish in _wishlist)
+            {
+                <div class="ae-mini-row">
+                    <span>@(wish.Product?.Name ?? $"Product #{wish.ProductId}")</span>
+                    <b>$@wish.Product?.Price.ToString("0.##")</b>
+                </div>
+            }
+        </article>
+
+        <article class="ae-panel">
+            <h3>Cart Items</h3>
+            @foreach (var item in _cartItems)
+            {
+                <div class="ae-mini-row">
+                    <span>@item.Product?.Name x @item.Quantity</span>
+                    <b>$@((item.Product?.Price ?? 0).ToString("0.##"))</b>
+                </div>
+            }
+        </article>
+
+        <article class="ae-panel">
+            <h3>Recent Reviews</h3>
+            @foreach (var review in _reviews.Take(4))
+            {
+                <div class="ae-mini-row vertical">
+                    <span>@ProductName(review.ProductId)</span>
+                    <b>@review.Rating/5</b>
+                    <p>@review.Comment</p>
+                </div>
+            }
+        </article>
+    </section>
+
+    <section class="ae-panel">
+        <h3>Attribute Matrix</h3>
+        <div class="ae-list-grid">
+            @foreach (var attr in _attributes.Take(8))
+            {
+                <article class="ae-list-card">
+                    <h4>@attr.Attribute.Name</h4>
+                    <p>@ProductName(attr.ProductId)</p>
+                    <div class="ae-list-row">
+                        <span>Value</span>
+                        <span>@attr.Value</span>
+                    </div>
+                </article>
+            }
+        </div>
+    </section>
+</section>
+
+@code {
+    [Inject] private ShoppingService Shopping { get; set; } = default!;
+    [Inject] private ReviewsApiService ReviewsApi { get; set; } = default!;
+    [Inject] private ProductAttributesApiService ProductAttributesApi { get; set; } = default!;
+    [Inject] private ProductsApiService ProductsApi { get; set; } = default!;
+    [Inject] private DemoContentService Demo { get; set; } = default!;
+    [Inject] private ToastService Toast { get; set; } = default!;
+
+    private List<WishlistGetDto> _wishlist = [];
+    private List<CartItemGetDto> _cartItems = [];
+    private List<ReviewGetDto> _reviews = [];
+    private List<ProductAttributeGetDto> _attributes = [];
+    private List<ProductGetDto> _products = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var cart = await Shopping.GetCurrentCartAsync();
+            var wishlist = await Shopping.GetWishlistAsync();
+            var reviews = await ReviewsApi.GetAllAsync(new ReviewFilter { IsApproved = true }, new PagedQuery { Page = 1, PageSize = 120 });
+            var attrs = await ProductAttributesApi.GetAllAsync(new ProductAttributeFilter(), new PagedQuery { Page = 1, PageSize = 200 });
+            var products = await ProductsApi.GetAllAsync(new ProductFilter { IsActive = true }, new PagedQuery { Page = 1, PageSize = 200 });
+
+            _cartItems = cart?.Items?.Count > 0 ? cart.Items : Demo.DemoCartItems();
+            _wishlist = (wishlist.Data ?? []).Count > 0 ? wishlist.Data ?? [] : Demo.DemoWishlistItems();
+            _reviews = reviews.Items.Count > 0 ? reviews.Items : Demo.DemoReviews();
+            _attributes = attrs.Items.Count > 0 ? attrs.Items : Demo.DemoAttributes(101).Concat(Demo.DemoAttributes(103)).ToList();
+            _products = products.Items.Count > 0 ? products.Items : Demo.DemoProducts();
+        }
+        catch
+        {
+            _cartItems = Demo.DemoCartItems();
+            _wishlist = Demo.DemoWishlistItems();
+            _reviews = Demo.DemoReviews();
+            _attributes = Demo.DemoAttributes(101).Concat(Demo.DemoAttributes(103)).ToList();
+            _products = Demo.DemoProducts();
+            Toast.ShowError("Backend unavailable. Cart overview switched to demo stream.");
+        }
+    }
+
+    private string ProductName(int productId) => _products.FirstOrDefault(x => x.Id == productId)?.Name ?? $"Product #{productId}";
+}

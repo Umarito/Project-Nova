@@ -1,0 +1,47 @@
+﻿@page "/auth/register"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Register</PageTitle>
+
+<section class="auth-card">
+    <h1>Register</h1>
+    <EditForm Model="_model" OnValidSubmit="RegisterAsync">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+        <InputText @bind-Value="_model.FullName" placeholder="Full Name" autocomplete="name" />
+        <InputText @bind-Value="_model.Email" placeholder="Email" autocomplete="email" />
+        <InputText @bind-Value="_model.Password" placeholder="Password (min 6)" type="password" autocomplete="new-password" />
+        <button type="submit" class="btn-primary">Create account</button>
+    </EditForm>
+</section>
+
+@code {
+    [Inject] private AuthService AuthService { get; set; } = default!;
+    [Inject] private AuthenticationStateProvider AuthStateProvider { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Inject] private ToastService Toast { get; set; } = default!;
+
+    private RegisterDto _model = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true)
+        {
+            Nav.NavigateTo("/profile");
+        }
+    }
+
+    private async Task RegisterAsync()
+    {
+        try
+        {
+            await AuthService.RegisterAsync(_model);
+            Nav.NavigateTo("/");
+        }
+        catch (ApiException ex)
+        {
+            Toast.ShowError(ex.Message);
+        }
+    }
+}

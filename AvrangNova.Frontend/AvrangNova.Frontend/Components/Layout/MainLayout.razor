@@ -1,0 +1,31 @@
+@inherits LayoutComponentBase
+
+<AuthInitializer />
+
+<div class="shell aether-shell">
+    <header class="topbar aether-topbar">
+        <a class="brand aether-brand" href="/">
+            <i class="fa-solid fa-rocket brand-rocket" aria-hidden="true"></i>
+            <span>Nova</span>
+        </a>
+
+        <NavMenu />
+    </header>
+
+    <main class="page-body aether-page">
+        <ErrorBoundary>
+            <ChildContent>
+                @Body
+            </ChildContent>
+            <ErrorContent>
+                <section class="error-box">
+                    <h2>500</h2>
+                    <p>The interface encountered a rendering fault. Reload the page and retry the operation.</p>
+                </section>
+            </ErrorContent>
+        </ErrorBoundary>
+    </main>
+</div>
+
+<LoaderOverlay />
+<ToastHost />

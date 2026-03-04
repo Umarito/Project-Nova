@@ -1,0 +1,78 @@
+@page "/wishlist"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using System.Net
+
+<PageTitle>Nova | Wishlist</PageTitle>
+
+<section class="ae-shell">
+    <header class="ae-head">
+        <span class="ae-badge">Saved Modules</span>
+        <h1>Wishlist</h1>
+        <p>Priority products flagged for future deployment plans.</p>
+    </header>
+
+    @if (_wishlist is null || (_wishlist.Data ?? []).Count == 0)
+    {
+        <p class="ae-muted">No favorite products yet.</p>
+    }
+    else
+    {
+        <div class="ae-list-grid">
+            @foreach (var item in _wishlist.Data ?? [])
+            {
+                <article class="ae-list-card">
+                    <h4>@(item.Product?.Name ?? $"Product #{item.ProductId}")</h4>
+                    <div class="ae-list-row">
+                        <a class="ae-btn" href="/catalog/@item.ProductId">View</a>
+                        <button class="ae-btn" @onclick="() => RemoveAsync(item.Id)">Remove</button>
+                    </div>
+                </article>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Inject] private ShoppingService ShoppingService { get; set; } = default!;
+    [Inject] private DemoContentService Demo { get; set; } = default!;
+    [Inject] private ToastService Toast { get; set; } = default!;
+
+    private Response<List<WishlistGetDto>>? _wishlist;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _wishlist = await ShoppingService.GetWishlistAsync();
+
+            if ((_wishlist.Data ?? []).Count == 0)
+            {
+                _wishlist = new Response<List<WishlistGetDto>>(HttpStatusCode.OK, "demo", Demo.DemoWishlistItems());
+            }
+        }
+        catch (Exception ex)
+        {
+            _wishlist = new Response<List<WishlistGetDto>>(HttpStatusCode.OK, "demo", Demo.DemoWishlistItems());
+            Toast.ShowError($"Demo wishlist loaded: {ex.Message}");
+        }
+    }
+
+    private async Task RemoveAsync(int id)
+    {
+        try
+        {
+            var result = await ShoppingService.RemoveWishlistItemAsync(id);
+            Toast.ShowSuccess(string.Join("; ", result.Description));
+            await LoadAsync();
+        }
+        catch (ApiException ex)
+        {
+            Toast.ShowError(ex.Message);
+        }
+    }
+}

@@ -1,0 +1,44 @@
+﻿@page "/auth/login"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Login</PageTitle>
+
+<section class="auth-card">
+    <h1>Login</h1>
+    <EditForm Model="_model" OnValidSubmit="LoginAsync">
+        <InputText @bind-Value="_model.Email" placeholder="Email" />
+        <InputText @bind-Value="_model.Password" placeholder="Password" type="password" />
+        <button type="submit" class="btn-primary">Sign in</button>
+    </EditForm>
+</section>
+
+@code {
+    [Inject] private AuthService AuthService { get; set; } = default!;
+    [Inject] private AuthenticationStateProvider AuthStateProvider { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Inject] private ToastService Toast { get; set; } = default!;
+
+    private LoginDto _model = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true)
+        {
+            Nav.NavigateTo("/profile");
+        }
+    }
+
+    private async Task LoginAsync()
+    {
+        try
+        {
+            await AuthService.LoginAsync(_model);
+            Nav.NavigateTo("/");
+        }
+        catch (ApiException ex)
+        {
+            Toast.ShowError(ex.Message);
+        }
+    }
+}

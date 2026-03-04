@@ -1,0 +1,38 @@
+﻿@page "/contact"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Contact</PageTitle>
+
+<section class="auth-card contact-wide">
+    <h1>Contact us</h1>
+    <p>Send a message through the backend ContactMessages endpoint.</p>
+
+    <EditForm Model="_model" OnValidSubmit="SubmitAsync">
+        <InputText @bind-Value="_model.FullName" placeholder="Full name" />
+        <InputText @bind-Value="_model.Email" placeholder="Email" />
+        <InputText @bind-Value="_model.Phone" placeholder="Phone" />
+        <InputTextArea @bind-Value="_model.Message" placeholder="Your message" />
+        <button class="btn-primary" type="submit"><i class="fa-regular fa-paper-plane"></i> Send</button>
+    </EditForm>
+</section>
+
+@code {
+    [Inject] private ContactMessagesApiService ContactApi { get; set; } = default!;
+    [Inject] private ToastService Toast { get; set; } = default!;
+
+    private ContactMessageInsertDto _model = new();
+
+    private async Task SubmitAsync()
+    {
+        try
+        {
+            var response = await ContactApi.CreateAsync(_model);
+            Toast.ShowSuccess(string.Join("; ", response.Description));
+            _model = new ContactMessageInsertDto();
+        }
+        catch (ApiException ex)
+        {
+            Toast.ShowError(ex.Message);
+        }
+    }
+}

@@ -1,0 +1,44 @@
+@typeparam TItem
+<div class="custom-select">
+    <button class="custom-select-toggle" @onclick="Toggle">@SelectedText <i class="fa-solid fa-chevron-down"></i></button>
+    @if (_open)
+    {
+        <div class="custom-select-menu">
+            <div class="custom-select-item" @onclick="() => Select(0)">@Placeholder</div>
+            @foreach (var item in Items)
+            {
+                <div class="custom-select-item" @onclick="() => Select(GetId(item))">@GetText(item)</div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public IEnumerable<TItem> Items { get; set; } = Enumerable.Empty<TItem>();
+    [Parameter] public Func<TItem, int> GetId { get; set; } = _ => 0;
+    [Parameter] public Func<TItem, string> GetText { get; set; } = _ => string.Empty;
+    [Parameter] public string Placeholder { get; set; } = "Select";
+
+    [Parameter]
+    public int Value { get; set; }
+
+    [Parameter]
+    public EventCallback<int> ValueChanged { get; set; }
+
+    private bool _open = false;
+
+    private string SelectedText =>
+        Value == 0 ? Placeholder : (Items.FirstOrDefault(i => GetId(i) == Value) is { } it ? GetText(it) : Placeholder);
+
+    private void Toggle()
+    {
+        _open = !_open;
+    }
+
+    private async Task Select(int id)
+    {
+        _open = false;
+        Value = id;
+        await ValueChanged.InvokeAsync(id);
+    }
+}

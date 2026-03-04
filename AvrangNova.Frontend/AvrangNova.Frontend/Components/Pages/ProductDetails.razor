@@ -1,0 +1,141 @@
+﻿@page "/catalog/{ProductId:int}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Product details</PageTitle>
+
+@if (_product is null)
+{
+    <p>Loading product...</p>
+}
+else if (_product.Data is null)
+{
+    <p>Product not found.</p>
+}
+else
+{
+    <article class="card product-detail">
+        <img src="@DemoContent.ProductImage(_product.Data.Id)" alt="@_product.Data.Name" class="detail-cover" />
+        <div>
+            <h1>@_product.Data.Name</h1>
+            <p>@DemoContent.ProductLongDescription(_product.Data.Description)</p>
+            <p><strong>Category:</strong> @_product.Data.Category?.Name</p>
+            <p><strong>Stock:</strong> @_product.Data.StockQuantity</p>
+            <p class="price">$@_product.Data.Price.ToString("0.##")</p>
+            <div class="row-actions">
+                <button class="btn-primary" @onclick="() => AddToCartAsync(_product.Data.Id)"><span class="icon-badge icon-badge-invert"><i class="fa-solid fa-cart-plus"></i></span> Add to cart</button>
+                <button class="btn-secondary" @onclick="() => AddToWishlistAsync(_product.Data.Id)"><span class="icon-badge"><i class="fa-regular fa-heart"></i></span> Add to wishlist</button>
+                <a class="btn-secondary" href="/catalog/@_product.Data.Id/characteristics"><span class="icon-badge"><i class="fa-solid fa-microchip"></i></span> Characteristics</a>
+            </div>
+        </div>
+    </article>
+
+    <article class="card mt-1">
+        <h2>Customer reviews</h2>
+        @if (_reviews is null)
+        {
+            <p>Loading reviews...</p>
+        }
+        else
+        {
+            var list = _reviews.Items.Where(x => x.ProductId == ProductId).ToList();
+            if (list.Count == 0)
+            {
+                <p>No reviews yet.</p>
+            }
+            else
+            {
+                @foreach (var review in list)
+                {
+                    <div class="review-item">
+                        <strong>Rating: @review.Rating/5</strong>
+                        <p>@review.Comment</p>
+                    </div>
+                }
+            }
+        }
+    </article>
+}
+
+@code {
+    [Parameter] public int ProductId { get; set; }
+
+    [Inject] private ProductsApiService ProductsApi { get; set; } = default!;
+    [Inject] private ReviewsApiService ReviewsApi { get; set; } = default!;
+    [Inject] private DemoContentService DemoContent { get; set; } = default!;
+    [Inject] private ShoppingService ShoppingService { get; set; } = default!;
+    [Inject] private ToastService Toast { get; set; } = default!;
+
+    private Response<ProductGetDto>? _product;
+    private PagedResult<ReviewGetDto>? _reviews;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            _product = await ProductsApi.GetByIdAsync(ProductId);
+            _reviews = await ReviewsApi.GetAllAsync(new ReviewFilter { IsApproved = true }, new PagedQuery { Page = 1, PageSize = 200 });
+        }
+        catch (ApiException ex)
+        {
+            var demo = DemoContent.DemoProducts().FirstOrDefault(x => x.Id == ProductId) ?? DemoContent.DemoProducts().First();
+            _product = new Response<ProductGetDto>(System.Net.HttpStatusCode.OK, "demo", demo);
+            _reviews = new PagedResult<ReviewGetDto>
+            {
+                Items = DemoContent.DemoReviews(),
+                Page = 1,
+                PageSize = 200,
+                TotalCount = DemoContent.DemoReviews().Count,
+                TotalPages = 1
+            };
+            Toast.ShowError($"Backend unavailable. Demo product loaded. {ex.Message}");
+        }
+        catch
+        {
+            var demo = DemoContent.DemoProducts().FirstOrDefault(x => x.Id == ProductId) ?? DemoContent.DemoProducts().First();
+            _product = new Response<ProductGetDto>(System.Net.HttpStatusCode.OK, "demo", demo);
+            _reviews = new PagedResult<ReviewGetDto>
+            {
+                Items = DemoContent.DemoReviews(),
+                Page = 1,
+                PageSize = 200,
+                TotalCount = DemoContent.DemoReviews().Count,
+                TotalPages = 1
+            };
+            Toast.ShowError("Backend unavailable. Demo product loaded.");
+        }
+    }
+
+    private async Task AddToCartAsync(int productId)
+    {
+        try
+        {
+            await ShoppingService.AddToCartAsync(productId);
+            Toast.ShowSuccess("Added to cart");
+        }
+        catch (InvalidOperationException)
+        {
+            Toast.ShowError("Cart is temporarily in guest mode. Please retry.");
+        }
+        catch (ApiException ex)
+        {
+            Toast.ShowError(ex.Message);
+        }
+    }
+
+    private async Task AddToWishlistAsync(int productId)
+    {
+        try
+        {
+            await ShoppingService.AddToWishlistAsync(productId);
+            Toast.ShowSuccess("Added to wishlist");
+        }
+        catch (InvalidOperationException)
+        {
+            Toast.ShowError("Wishlist is temporarily in guest mode. Please retry.");
+        }
+        catch (ApiException ex)
+        {
+            Toast.ShowError(ex.Message);
+        }
+    }
+}

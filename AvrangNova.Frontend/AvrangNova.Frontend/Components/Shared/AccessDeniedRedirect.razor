@@ -1,0 +1,22 @@
+﻿@inject NavigationManager Navigation
+@inject ToastService Toast
+@inject AuthenticationStateProvider AuthStateProvider
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+        var isAuthenticated = auth.User.Identity?.IsAuthenticated ?? false;
+
+        if (isAuthenticated)
+        {
+            Toast.ShowError("403: access denied");
+            Navigation.NavigateTo("/");
+        }
+        else
+        {
+            Toast.ShowError("401: please login");
+            Navigation.NavigateTo("/auth/login");
+        }
+    }
+}

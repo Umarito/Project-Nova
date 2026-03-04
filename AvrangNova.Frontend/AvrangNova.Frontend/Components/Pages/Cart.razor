@@ -1,0 +1,94 @@
+@page "/cart"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Nova | Cart</PageTitle>
+
+<section class="ae-shell">
+    <header class="ae-head">
+        <span class="ae-badge">Cart Queue</span>
+        <h1>Infrastructure Cart</h1>
+        <p>Review selected modules before deployment checkout.</p>
+    </header>
+
+    @if (_cart is null || (_cart.Items ?? []).Count == 0)
+    {
+        <p class="ae-muted">Your cart is empty.</p>
+    }
+    else
+    {
+        <div class="ae-order-items">
+            @foreach (var item in _cart.Items ?? [])
+            {
+                <article class="ae-order-card">
+                    <div class="ae-order-visual">
+                        <img src="@Demo.ProductImage(item.Product?.Id ?? 0)" alt="@item.Product?.Name" />
+                    </div>
+                    <div class="ae-order-body">
+                        <div class="ae-title-row">
+                            <div>
+                                <h3>@item.Product?.Name</h3>
+                                <p class="ae-mini">Qty: @item.Quantity</p>
+                            </div>
+                            <strong>$@((item.Product?.Price ?? 0).ToString("0.##"))</strong>
+                        </div>
+                        <div class="row-actions">
+                            <button class="ae-btn" @onclick="() => RemoveAsync(item.Id)">Remove</button>
+                        </div>
+                    </div>
+                </article>
+            }
+        </div>
+
+        <div class="ae-summary-row">
+            <strong>Total: $@Total().ToString("0.##")</strong>
+            <a class="ae-btn primary" href="/order">Proceed to checkout</a>
+        </div>
+    }
+</section>
+
+@code {
+    [Inject] private ShoppingService ShoppingService { get; set; } = default!;
+    [Inject] private DemoContentService Demo { get; set; } = default!;
+    [Inject] private ToastService Toast { get; set; } = default!;
+
+    private CartGetDto? _cart;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _cart = await ShoppingService.GetCurrentCartAsync();
+
+            if (_cart is null || (_cart.Items ?? []).Count == 0)
+            {
+                _cart = new CartGetDto { Id = 1, Items = Demo.DemoCartItems() };
+            }
+        }
+        catch (Exception ex)
+        {
+            _cart = new CartGetDto { Id = 1, Items = Demo.DemoCartItems() };
+            Toast.ShowError($"Demo cart loaded: {ex.Message}");
+        }
+    }
+
+    private async Task RemoveAsync(int cartItemId)
+    {
+        try
+        {
+            var result = await ShoppingService.RemoveCartItemAsync(cartItemId);
+            Toast.ShowSuccess(string.Join("; ", result.Description));
+            await LoadAsync();
+        }
+        catch (ApiException ex)
+        {
+            Toast.ShowError(ex.Message);
+        }
+    }
+
+    private decimal Total() => (_cart?.Items ?? []).Sum(i => i.Quantity * (i.Product?.Price ?? 0));
+}

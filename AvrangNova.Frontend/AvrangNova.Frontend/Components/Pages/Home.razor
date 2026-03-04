@@ -1,0 +1,341 @@
+@page "/"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Environment | Nova</PageTitle>
+
+<section class="ae-shell">
+    <header class="ae-head ae-head-space">
+        <div class="ae-badge-wrap">
+            <span class="ae-badge">SERIES 4 / MODULES</span>
+        </div>
+        <h1>Our Store</h1>
+        <p>
+            Premium smart-home modules, handpicked for reliable performance and clean design.
+            Explore our bestsellers, compare features, and build your perfect setup in minutes.
+        </p>
+    </header>
+
+    <section class="ae-manifesto-intro">
+        <div class="ae-manifesto-copy">
+            <span class="ae-mini">ABOUT OUR SHOP</span>
+            <h2>Technology for your <span>everyday comfort.</span></h2>
+            <p>
+                We focus on practical products that improve air, water, lighting, and climate at home.
+                Every model in our catalog is selected to be easy to use, durable, and worth the investment.
+            </p>
+        </div>
+        <div class="ae-manifesto-image">
+            <div>
+                <span class="ae-mini">GLOBAL EXPANSION</span>
+                <h3>We are expanding our branches and service points all around the world.</h3>
+            </div>
+        </div>
+    </section>
+
+    <section class="ae-mission-grid">
+        <article>
+            <h4>01 / Why Customers Choose Us</h4>
+            <p>
+                Transparent pricing, fast support, and strict product quality control.
+                We test every lineup before it reaches the storefront.
+            </p>
+        </article>
+        <article>
+            <h4>02 / How We Grow</h4>
+            <p>
+                New partner warehouses and local pickup points are being launched each quarter
+                to reduce delivery times for international customers.
+            </p>
+        </article>
+    </section>
+
+    <section class="ae-milestones">
+        <h3>Milestones</h3>
+        <div class="ae-milestone-row">
+            <span>Q1 2022</span>
+            <strong>Store Launch</strong>
+            <p>Our first online storefront opened with a compact catalog of home infrastructure modules.</p>
+        </div>
+        <div class="ae-milestone-row">
+            <span>Q4 2023</span>
+            <strong>Regional Warehouses</strong>
+            <p>Delivery times were reduced after opening regional stock points for top-selling products.</p>
+        </div>
+        <div class="ae-milestone-row">
+            <span>Q3 2024</span>
+            <strong>Brand Partnerships</strong>
+            <p>We onboarded new global brands and expanded the product range across core categories.</p>
+        </div>
+        <div class="ae-milestone-row">
+            <span>PRESENT</span>
+            <strong>Worldwide Branch Expansion</strong>
+            <p>Our team is now actively broadening branches and support hubs in major cities worldwide.</p>
+        </div>
+    </section>
+
+    <div class="ae-filter-row">
+        @foreach (var tag in _tags)
+        {
+            <button class="ae-tag @(tag == _activeTag ? "active" : string.Empty)" @onclick="() => SetTag(tag)">@tag</button>
+        }
+    </div>
+
+    <section class="ae-grid">
+        @{ var cardIndex = 0; }
+        @foreach (var item in FilteredProducts())
+        {
+            var visual = VisualClass(cardIndex);
+            cardIndex++;
+
+            <article class="ae-card tech-card ae-home-card">
+                <div class="ae-card-float-actions">
+                    <button class="ae-float-btn" title="Add to wishlist" @onclick="() => AddToWishlist(item.Id)">
+                        <i class="fa-regular fa-heart"></i>
+                    </button>
+                    <button class="ae-float-btn" title="Add to cart" @onclick="() => AddToCart(item.Id, 1)">
+                        <i class="fa-solid fa-cart-shopping"></i>
+                    </button>
+                </div>
+
+                <div class="ae-visual @visual">
+                    <img src="@Demo.ProductImage(item.Id)" alt="@item.Name" />
+                    <span class="ae-orb"></span>
+                </div>
+
+                <div class="ae-content">
+                    <div class="ae-title-row">
+                        <div>
+                            <h3>@item.Name</h3>
+                            <p class="ae-mini">@((item.Category?.Name ?? "Infrastructure").ToUpperInvariant())</p>
+                        </div>
+                        <span class="ae-price">$@item.Price.ToString("0.##")</span>
+                    </div>
+
+                    <p class="ae-desc">@Demo.ProductShortDescription(item.Description)</p>
+
+                    <div class="ae-actions">
+                        <a class="ae-btn" href="/catalog/@item.Id">Details</a>
+                        <button class="ae-btn primary" @onclick="() => OpenOrderModal(item)">Order</button>
+                    </div>
+                </div>
+            </article>
+        }
+    </section>
+</section>
+
+@if (_showOrderModal && _selectedProduct is not null)
+{
+    <div class="ae-modal-backdrop" @onclick="CloseOrderModal">
+        <div class="ae-modal-card" @onclick:stopPropagation>
+            <h3>Order @_selectedProduct.Name</h3>
+
+            <div class="ae-modal-grid">
+                <div>
+                    <label>Quantity</label>
+                    <div class="config-row">
+                        <button class="opt" @onclick="DecreaseQty">-</button>
+                        <span class="opt active">@_orderQty</span>
+                        <button class="opt" @onclick="IncreaseQty">+</button>
+                    </div>
+                </div>
+
+                <div>
+                    <label>Color</label>
+                    <div class="config-row">
+                        @foreach (var color in _colors)
+                        {
+                            <button class="opt @(_selectedColor == color ? "active" : string.Empty)" @onclick="() => _selectedColor = color">@color</button>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="sum-total">
+                <span>Total</span>
+                <strong>$@CurrentModalTotal().ToString("0.##")</strong>
+            </div>
+
+            <div class="ae-actions">
+                <button class="ae-btn" @onclick="AddDraftToCart">Add in cart</button>
+                <button class="ae-btn primary" @onclick="CheckoutNow">Checkout now</button>
+            </div>
+        </div>
+    </div>
+}
+
+<section class="ae-footer-panel">
+    <div>
+        <h4>Nova</h4>
+        <p>Redefining domestic infrastructure through precision and autonomy.</p>
+    </div>
+    <div>
+        <h5>Support</h5>
+        <ul>
+            <li>System Manuals</li>
+            <li>API Documentation</li>
+            <li>Firmware Updates</li>
+        </ul>
+    </div>
+    <div>
+        <h5>Connect</h5>
+        <ul>
+            <li>Network Status</li>
+            <li>Fleet Management</li>
+            <li>Security Portal</li>
+        </ul>
+    </div>
+</section>
+
+@code {
+    [Inject] private ProductsApiService ProductsApi { get; set; } = default!;
+    [Inject] private DemoContentService Demo { get; set; } = default!;
+    [Inject] private ShoppingService Shopping { get; set; } = default!;
+    [Inject] private OrderDraftService DraftService { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Inject] private ToastService Toast { get; set; } = default!;
+
+    private readonly string[] _tags = ["ALL SYSTEMS", "ATMOSPHERIC", "CLIMATE", "LIGHTING", "HYDROLOGY"];
+    private readonly string[] _colors = ["Obsidian", "Titanium", "Slate"];
+
+    private string _activeTag = "ALL SYSTEMS";
+    private List<ProductGetDto> _products = [];
+
+    private bool _showOrderModal;
+    private ProductGetDto? _selectedProduct;
+    private int _orderQty = 1;
+    private string _selectedColor = "Obsidian";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var productResult = await ProductsApi.GetAllAsync(
+                new ProductFilter { IsActive = true },
+                new PagedQuery { Page = 1, PageSize = 200, SortBy = "Id", SortDir = "desc" });
+
+            _products = productResult.Items.Count > 0 ? productResult.Items : Demo.DemoProducts();
+        }
+        catch
+        {
+            _products = Demo.DemoProducts();
+            Toast.ShowError("Backend is offline. Demo data loaded.");
+        }
+
+        if (_products.Count > 6)
+        {
+            _products = _products.Take(6).ToList();
+        }
+    }
+
+    private IEnumerable<ProductGetDto> FilteredProducts()
+    {
+        if (_activeTag == "ALL SYSTEMS")
+        {
+            return _products;
+        }
+
+        return _products.Where(p =>
+            string.Equals(p.Category?.Name, _activeTag, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string VisualClass(int cardIndex)
+    {
+        var slot = cardIndex % 3;
+        if (slot == 0)
+            return "v-purple";
+
+        if (slot == 1)
+            return "v-blue";
+
+        return "v-green";
+    }
+
+    private void SetTag(string tag) => _activeTag = tag;
+
+    private void OpenOrderModal(ProductGetDto product)
+    {
+        _selectedProduct = product;
+        _orderQty = 1;
+        _selectedColor = _colors[0];
+        _showOrderModal = true;
+    }
+
+    private void CloseOrderModal() => _showOrderModal = false;
+
+    private void IncreaseQty() => _orderQty++;
+
+    private void DecreaseQty()
+    {
+        if (_orderQty > 1)
+            _orderQty--;
+    }
+
+    private decimal CurrentModalTotal() => (_selectedProduct?.Price ?? 0m) * _orderQty;
+
+    private async Task AddDraftToCart()
+    {
+        if (_selectedProduct is null)
+            return;
+
+        await AddToCart(_selectedProduct.Id, _orderQty);
+        _showOrderModal = false;
+    }
+
+    private async Task CheckoutNow()
+    {
+        if (_selectedProduct is null)
+            return;
+
+        DraftService.SetDraft(new QuickOrderDraft
+        {
+            ProductId = _selectedProduct.Id,
+            ProductName = _selectedProduct.Name,
+            UnitPrice = _selectedProduct.Price,
+            Quantity = _orderQty,
+            Color = _selectedColor
+        });
+
+        await AddToCart(_selectedProduct.Id, _orderQty);
+        _showOrderModal = false;
+        Nav.NavigateTo("/order");
+    }
+
+    private async Task AddToCart(int productId, int quantity)
+    {
+        try
+        {
+            await Shopping.AddToCartAsync(productId, quantity);
+            Toast.ShowSuccess("Added to cart");
+        }
+        catch (InvalidOperationException)
+        {
+            Toast.ShowError("Cart is temporarily in guest mode. Please retry.");
+        }
+        catch (ApiException ex)
+        {
+            Toast.ShowError(ex.Message);
+        }
+    }
+
+    private async Task AddToWishlist(int productId)
+    {
+        try
+        {
+            await Shopping.AddToWishlistAsync(productId);
+            Toast.ShowSuccess("Added to wishlist");
+        }
+        catch (InvalidOperationException)
+        {
+            Toast.ShowError("Wishlist is temporarily in guest mode. Please retry.");
+        }
+        catch (ApiException ex)
+        {
+            Toast.ShowError(ex.Message);
+        }
+    }
+}
